@@ -900,8 +900,11 @@ export const LogFieldWorkModal: React.FC<LogFieldWorkModalProps> = ({
                     }}
                     className="w-full text-xs rounded-xl border border-slate-300 focus:border-nia-500 focus:ring-2 focus:ring-nia-500/20 px-3.5 py-2 bg-white shadow-xs font-semibold text-slate-800 truncate"
                   >
+                    <optgroup label="Multi-Project / Coverage">
+                      <option value="ALL">ALL (All Projects)</option>
+                    </optgroup>
                     <optgroup label="Official Sheet2 Irrigation Projects">
-                      {SHEET2_PROJECTS.map((proj) => (
+                      {SHEET2_PROJECTS.filter((p) => p !== 'ALL').map((proj) => (
                         <option key={proj} value={proj}>
                           {proj}
                         </option>

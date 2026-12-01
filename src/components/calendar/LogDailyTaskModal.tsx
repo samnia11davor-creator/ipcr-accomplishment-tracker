@@ -53,7 +53,7 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
   const [customProjectInput, setCustomProjectInput] = useState('');
 
   // Category / Doc Type state
-  const [selectedCategory, setSelectedCategory] = useState<string>('Detailed Engineering');
+  const [selectedCategory, setSelectedCategory] = useState<string>('REPORT');
   const [isCustomDocType, setIsCustomDocType] = useState(false);
   const [customDocTypeInput, setCustomDocTypeInput] = useState('');
 
@@ -77,14 +77,39 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         setActivityDate(activityToEdit.activityDate || getCurrentManilaDateString());
         setDescription(activityToEdit.description || '');
         setOutput(activityToEdit.output || '');
-        setSelectedProject(activityToEdit.project || 'Suawan SRIP');
-        setIsCustomProject(false);
-        setCustomProjectInput('');
-        setSelectedCategory(activityToEdit.category || 'Detailed Engineering');
-        setIsCustomDocType(false);
-        setCustomDocTypeInput('');
-        setImoLocation(activityToEdit.imoLocation || 'Regional Office XI');
-        setOutsideSender('');
+
+        const editProject = activityToEdit.project || 'Suawan SRIP';
+        if (SHEET2_PROJECTS.includes(editProject)) {
+          setSelectedProject(editProject);
+          setIsCustomProject(false);
+          setCustomProjectInput('');
+        } else {
+          setIsCustomProject(true);
+          setCustomProjectInput(editProject);
+        }
+
+        const editCategory = activityToEdit.category || 'REPORT';
+        if ((SHEET2_DOC_TYPES as readonly string[]).includes(editCategory)) {
+          setSelectedCategory(editCategory);
+          setIsCustomDocType(false);
+          setCustomDocTypeInput('');
+        } else {
+          setIsCustomDocType(true);
+          setCustomDocTypeInput(editCategory);
+        }
+
+        const editLocation = activityToEdit.imoLocation || 'Regional Office XI';
+        if ((SHEET2_OFFICE_SOURCES as readonly string[]).includes(editLocation)) {
+          setImoLocation(editLocation);
+          setOutsideSender('');
+        } else if (editLocation.startsWith('Others (')) {
+          setImoLocation('Others (Outside)');
+          setOutsideSender(editLocation.replace(/^Others \((.*)\)$/, '$1'));
+        } else {
+          setImoLocation('Others (Outside)');
+          setOutsideSender(editLocation);
+        }
+
         setCalendarYear(activityToEdit.calendarYear || 2026);
         setStatus(activityToEdit.status || 'COMPLETED');
         setCommitmentId(activityToEdit.commitmentId || '');
@@ -97,7 +122,7 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         setSelectedProject('Suawan SRIP');
         setIsCustomProject(false);
         setCustomProjectInput('');
-        setSelectedCategory('Detailed Engineering');
+        setSelectedCategory('REPORT');
         setIsCustomDocType(false);
         setCustomDocTypeInput('');
         setImoLocation('Regional Office XI');
@@ -295,8 +320,11 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
                 }}
                 className="w-full text-xs rounded-xl border border-slate-300 focus:border-nia-500 focus:ring-2 focus:ring-nia-500/20 px-3.5 py-2.5 bg-white shadow-xs font-semibold text-slate-800 truncate"
               >
+                <optgroup label="Multi-Project / Monthly Reports">
+                  <option value="ALL">ALL (All Projects)</option>
+                </optgroup>
                 <optgroup label="Official Sheet2 Irrigation Projects">
-                  {SHEET2_PROJECTS.map((proj) => (
+                  {SHEET2_PROJECTS.filter((p) => p !== 'ALL').map((proj) => (
                     <option key={proj} value={proj}>
                       {proj}
                     </option>

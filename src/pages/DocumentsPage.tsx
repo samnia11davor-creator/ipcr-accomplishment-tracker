@@ -38,7 +38,10 @@ export const DocumentsPage: React.FC = () => {
   const [projectList, setProjectList] = useState<string[]>(() => {
     const saved = localStorage.getItem('ipcr_custom_projects');
     const custom = saved ? JSON.parse(saved) : [];
-    return Array.from(new Set([...SHEET2_PROJECTS, ...custom])).sort();
+    const others = Array.from(new Set([...SHEET2_PROJECTS, ...custom]))
+      .filter((p) => p !== 'ALL')
+      .sort();
+    return ['ALL', ...others];
   });
 
   // Dynamic Doc Types List (Initialized from Sheet2 of SAM DAILY LOG SHEET.xlsx + custom added)
@@ -440,8 +443,11 @@ export const DocumentsPage: React.FC = () => {
                   }}
                   className="w-full text-xs rounded-lg border border-slate-300 focus:border-nia-500 focus:ring-nia-500 px-3 py-2 bg-white font-medium text-slate-800"
                 >
+                  <optgroup label="Multi-Project / Monthly Reports">
+                    <option value="ALL">ALL (All Projects)</option>
+                  </optgroup>
                   <optgroup label="Official Region XI Projects">
-                    {projectList.map((proj) => (
+                    {projectList.filter((p) => p !== 'ALL').map((proj) => (
                       <option key={proj} value={proj}>
                         {proj}
                       </option>

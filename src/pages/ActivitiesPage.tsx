@@ -114,7 +114,10 @@ export const ActivitiesPage: React.FC = () => {
   const [projectList, setProjectList] = useState<string[]>(() => {
     const saved = localStorage.getItem('ipcr_custom_projects');
     const custom = saved ? JSON.parse(saved) : [];
-    return Array.from(new Set([...SHEET2_PROJECTS, ...custom])).sort();
+    const others = Array.from(new Set([...SHEET2_PROJECTS, ...custom]))
+      .filter((p) => p !== 'ALL')
+      .sort();
+    return ['ALL', ...others];
   });
 
   // Dynamic Doc Types / Categories List (Initialized from Sheet2 of SAM DAILY LOG SHEET.xlsx + categories)
@@ -127,7 +130,7 @@ export const ActivitiesPage: React.FC = () => {
   // Advanced Filtering matching DOC LOG SHEET headers
   const [showFilters, setShowFilters] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterProject, setFilterProject] = useState<string>('ALL');
+  const [filterProject, setFilterProject] = useState<string>('__ALL_FILTER__');
   const [filterCategory, setFilterCategory] = useState<string>('ALL');
   const [filterSource, setFilterSource] = useState<string>('ALL');
   const [filterYear, setFilterYear] = useState<string>('ALL');
@@ -404,14 +407,19 @@ export const ActivitiesPage: React.FC = () => {
   // Distinct filter options extracted from existing records
   const activeActivities = activities.filter((a) => !a.isDeleted);
 
-  const uniqueProjectsForFilter = Array.from(
-    new Set([
-      ...projectList,
-      ...activeActivities
-        .map((a) => a.project)
-        .filter((p): p is string => Boolean(p && p.trim().length > 0)),
-    ])
-  ).sort();
+  const uniqueProjectsForFilter = (() => {
+    const others = Array.from(
+      new Set([
+        ...projectList,
+        ...activeActivities
+          .map((a) => a.project)
+          .filter((p): p is string => Boolean(p && p.trim().length > 0)),
+      ])
+    )
+      .filter((p) => p !== 'ALL')
+      .sort();
+    return ['ALL', ...others];
+  })();
 
   const uniqueYears = Array.from(
     new Set([
@@ -441,7 +449,7 @@ export const ActivitiesPage: React.FC = () => {
       act.category.toLowerCase().includes(query);
 
     // 2. Project
-    const matchesProject = filterProject === 'ALL' || act.project === filterProject;
+    const matchesProject = filterProject === '__ALL_FILTER__' || act.project === filterProject;
 
     // 3. Category / Doc Type
     const matchesCategory = filterCategory === 'ALL' || act.category === filterCategory;
@@ -506,7 +514,7 @@ export const ActivitiesPage: React.FC = () => {
 
   // Calculate active filters count
   const activeFiltersCount = [
-    filterProject !== 'ALL',
+    filterProject !== '__ALL_FILTER__',
     filterCategory !== 'ALL',
     filterSource !== 'ALL',
     filterYear !== 'ALL',
@@ -518,7 +526,7 @@ export const ActivitiesPage: React.FC = () => {
 
   const resetAllFilters = () => {
     setSearchQuery('');
-    setFilterProject('ALL');
+    setFilterProject('__ALL_FILTER__');
     setFilterCategory('ALL');
     setFilterSource('ALL');
     setFilterYear('ALL');
@@ -815,8 +823,11 @@ export const ActivitiesPage: React.FC = () => {
                     }}
                     className="w-full text-xs rounded-xl border border-slate-300 focus:border-nia-500 focus:ring-2 focus:ring-nia-500/20 px-3.5 py-2.5 bg-white shadow-sm font-medium text-slate-800"
                   >
+                    <optgroup label="Multi-Project / Monthly Reports">
+                      <option value="ALL">ALL (All Projects)</option>
+                    </optgroup>
                     <optgroup label="Official Region XI Projects">
-                      {projectList.map((proj) => (
+                      {projectList.filter((p) => p !== 'ALL').map((proj) => (
                         <option key={proj} value={proj}>
                           {proj}
                         </option>
@@ -1146,10 +1157,10 @@ export const ActivitiesPage: React.FC = () => {
                 onChange={(e) => setFilterProject(e.target.value)}
                 className="w-full text-xs rounded-xl border border-slate-200 py-2 px-3 bg-white focus:border-nia-500 focus:ring-2 focus:ring-nia-500/20 text-slate-800 font-medium shadow-sm"
               >
-                <option value="ALL">All Projects ({uniqueProjectsForFilter.length})</option>
+                <option value="__ALL_FILTER__">All Projects ({uniqueProjectsForFilter.length})</option>
                 {uniqueProjectsForFilter.map((proj) => (
                   <option key={proj} value={proj}>
-                    {proj}
+                    {proj === 'ALL' ? 'ALL (All Projects)' : proj}
                   </option>
                 ))}
               </select>
@@ -1317,7 +1328,7 @@ export const ActivitiesPage: React.FC = () => {
               Active Filters ({activeFiltersCount}):
             </span>
             <span className="text-slate-700 text-[11px]">
-              {filterProject !== 'ALL' && <span className="mr-2.5">Project: <strong className="text-nia-800">{filterProject}</strong></span>}
+              {filterProject !== '__ALL_FILTER__' && <span className="mr-2.5">Project: <strong className="text-nia-800">{filterProject}</strong></span>}
               {filterSource !== 'ALL' && <span className="mr-2.5">Origin: <strong className="text-nia-800">{filterSource}</strong></span>}
               {filterCategory !== 'ALL' && <span className="mr-2.5">Doc Type: <strong className="text-nia-800">{filterCategory}</strong></span>}
               {filterYear !== 'ALL' && <span className="mr-2.5">CY: <strong className="text-nia-800">{filterYear}</strong></span>}

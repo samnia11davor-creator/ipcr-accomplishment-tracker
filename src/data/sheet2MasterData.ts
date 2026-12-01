@@ -42,10 +42,12 @@ export const SHEET2_OFFICE_SOURCES = [
   'Davao Oriental IMO',
   'Davao del Norte IMO',
   'Davao del Sur IMO',
+  'Davao de Oro IMO',
   'Others (Outside)',
 ] as const;
 
 export const SHEET2_PROJECTS: string[] = [
+  'ALL',
   'Suawan SRIP',
   'Pagan SRIP',
   'Mal River - Matanao SRIP',
