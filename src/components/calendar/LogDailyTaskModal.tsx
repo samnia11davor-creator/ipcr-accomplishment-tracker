@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Paperclip,
   ShieldCheck,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { Button } from '@/components/common/Button';
 import { Badge } from '@/components/common/Badge';
@@ -20,7 +21,14 @@ import {
   SHEET2_PROJECTS,
   SHEET2_DOC_TYPES,
   SHEET2_OFFICE_SOURCES,
+  SHEET2_TRANSMISSIONS,
 } from '@/data/sheet2MasterData';
+import {
+  buildDocumentPayloadFromActivity,
+  deriveStudyTypeFromCategory,
+  isDocumentCategory,
+  mapActivityStatusToDocumentStatus,
+} from '@/lib/documentSync';
 import { ActivityStatus, DailyActivity, TaskAttachment } from '@/types';
 import { getCurrentManilaDateString } from '@/lib/dates';
 
@@ -39,7 +47,14 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
   activityToEdit,
   onSuccess,
 }) => {
-  const { addActivity, updateActivity, commitments } = useApp();
+  const {
+    addActivity,
+    updateActivity,
+    addDocument,
+    updateDocument,
+    documents,
+    commitments,
+  } = useApp();
 
   const [activityDate, setActivityDate] = useState<string>(
     initialDate || getCurrentManilaDateString()
@@ -68,7 +83,22 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
   const [attachments, setAttachments] = useState<TaskAttachment[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Auto-sync to Document Monitoring (DOC LOG SHEET)
+  const [syncToDocLog, setSyncToDocLog] = useState<boolean>(true);
+  const [hasManualSyncToggle, setHasManualSyncToggle] = useState<boolean>(false);
+  const [docFlowType, setDocFlowType] = useState<'Incoming' | 'Outgoing' | 'Internal'>('Incoming');
+  const [docTransmission, setDocTransmission] = useState<string>('DMS / Hand Carried');
+  const [docFileDetail, setDocFileDetail] = useState<string>('');
+
   const dtrInfo = getDtrForDate(activityDate);
+  const resolvedCategoryPreview =
+    isCustomDocType && customDocTypeInput.trim()
+      ? customDocTypeInput.trim()
+      : selectedCategory;
+  const detectedAsDocument = isDocumentCategory(resolvedCategoryPreview, attachments.length);
+  const existingLinkedDoc = activityToEdit?.linkedDocumentId
+    ? documents.find((d) => d.id === activityToEdit.linkedDocumentId && !d.isDeleted)
+    : undefined;
 
   // Sync state whenever modal opens or activityToEdit/initialDate changes
   useEffect(() => {
@@ -115,6 +145,26 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         setCommitmentId(activityToEdit.commitmentId || '');
         setRemarks(activityToEdit.remarks || '');
         setAttachments(activityToEdit.attachments || []);
+
+        const linkedDoc = activityToEdit.linkedDocumentId
+          ? documents.find((d) => d.id === activityToEdit.linkedDocumentId && !d.isDeleted)
+          : undefined;
+        setHasManualSyncToggle(true);
+        if (linkedDoc) {
+          setSyncToDocLog(true);
+          setDocFlowType(
+            linkedDoc.type === 'Outgoing' || linkedDoc.type === 'Internal'
+              ? linkedDoc.type
+              : 'Incoming'
+          );
+          setDocTransmission(linkedDoc.meansOfTransmission || 'DMS / Hand Carried');
+          setDocFileDetail(linkedDoc.fileDetail || '');
+        } else {
+          setSyncToDocLog(false);
+          setDocFlowType('Incoming');
+          setDocTransmission('DMS / Hand Carried');
+          setDocFileDetail('');
+        }
       } else {
         setActivityDate(initialDate || getCurrentManilaDateString());
         setDescription('');
@@ -132,10 +182,22 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         setCommitmentId(commitments[0]?.id || '');
         setRemarks('');
         setAttachments([]);
+        setHasManualSyncToggle(false);
+        setSyncToDocLog(true);
+        setDocFlowType('Incoming');
+        setDocTransmission('DMS / Hand Carried');
+        setDocFileDetail('');
       }
       setIsSubmitting(false);
     }
-  }, [isOpen, activityToEdit, initialDate, commitments]);
+  }, [isOpen, activityToEdit, initialDate, commitments, documents]);
+
+  // Automatically toggle Document Log Sheet sync when category/attachments reflect a document
+  useEffect(() => {
+    if (isOpen && !activityToEdit && !hasManualSyncToggle) {
+      setSyncToDocLog(detectedAsDocument);
+    }
+  }, [isOpen, activityToEdit, hasManualSyncToggle, detectedAsDocument]);
 
   if (!isOpen) return null;
 
@@ -158,7 +220,56 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         ? `Others (${outsideSender.trim()})`
         : imoLocation;
 
+    const parsedYear = Number(calendarYear) || 2026;
+
     if (activityToEdit) {
+      let nextLinkedDocId = activityToEdit.linkedDocumentId;
+
+      if (syncToDocLog) {
+        if (existingLinkedDoc) {
+          updateDocument({
+            ...existingLinkedDoc,
+            type: docFlowType,
+            documentType: resolvedCategory || existingLinkedDoc.documentType,
+            meansOfTransmission: docTransmission || existingLinkedDoc.meansOfTransmission,
+            description: description.trim(),
+            fileDetail: docFileDetail.trim() || existingLinkedDoc.fileDetail,
+            dateReceivedByUser: activityDate,
+            dateReceived: activityDate,
+            senderSource: resolvedLocation,
+            project: resolvedProject,
+            typeOfStudy: deriveStudyTypeFromCategory(resolvedCategory),
+            calendarYear: parsedYear,
+            actionTaken: output.trim() || description.trim(),
+            dateProcessed: status !== 'DRAFT' ? activityDate : existingLinkedDoc.dateProcessed,
+            dateFinished: status === 'COMPLETED' ? activityDate : existingLinkedDoc.dateFinished,
+            status: mapActivityStatusToDocumentStatus(status),
+            remarks: remarks.trim() || undefined,
+            attachments,
+          });
+        } else {
+          const createdDoc = addDocument(
+            buildDocumentPayloadFromActivity({
+              activityDate,
+              description,
+              output,
+              category: resolvedCategory,
+              project: resolvedProject,
+              imoLocation: resolvedLocation,
+              calendarYear: parsedYear,
+              status,
+              remarks,
+              attachments,
+              docFlowType,
+              meansOfTransmission: docTransmission,
+              fileDetail: docFileDetail,
+              sourceActivityId: activityToEdit.id,
+            })
+          );
+          nextLinkedDocId = createdDoc.id;
+        }
+      }
+
       updateActivity({
         ...activityToEdit,
         activityDate,
@@ -167,7 +278,7 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         category: resolvedCategory,
         project: resolvedProject,
         imoLocation: resolvedLocation,
-        calendarYear: Number(calendarYear) || 2026,
+        calendarYear: parsedYear,
         timeSpentHours: parseFloat(timeSpent) || 4.0,
         status,
         commitmentId: commitmentId || undefined,
@@ -175,8 +286,31 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         remarks: remarks.trim() || undefined,
         attachments,
         supportingDocumentCount: attachments.length,
+        linkedDocumentId: nextLinkedDocId,
       });
     } else {
+      let createdDocId: string | undefined;
+      if (syncToDocLog) {
+        const createdDoc = addDocument(
+          buildDocumentPayloadFromActivity({
+            activityDate,
+            description,
+            output,
+            category: resolvedCategory,
+            project: resolvedProject,
+            imoLocation: resolvedLocation,
+            calendarYear: parsedYear,
+            status,
+            remarks,
+            attachments,
+            docFlowType,
+            meansOfTransmission: docTransmission,
+            fileDetail: docFileDetail,
+          })
+        );
+        createdDocId = createdDoc.id;
+      }
+
       addActivity({
         activityDate,
         description: description.trim(),
@@ -184,7 +318,7 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         category: resolvedCategory,
         project: resolvedProject,
         imoLocation: resolvedLocation,
-        calendarYear: Number(calendarYear) || 2026,
+        calendarYear: parsedYear,
         timeSpentHours: parseFloat(timeSpent) || 4.0,
         status,
         commitmentId: commitmentId || undefined,
@@ -192,6 +326,7 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
         remarks: remarks.trim() || undefined,
         attachments,
         supportingDocumentCount: attachments.length,
+        linkedDocumentId: createdDocId,
         isFieldWork: false,
       });
     }
@@ -394,6 +529,100 @@ export const LogDailyTaskModal: React.FC<LogDailyTaskModalProps> = ({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Document Log Sheet Auto-Sync Box */}
+          <div
+            className={`rounded-xl border p-3.5 transition-colors ${
+              syncToDocLog
+                ? 'bg-sky-50/70 border-sky-200'
+                : 'bg-slate-50/70 border-slate-200'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={syncToDocLog}
+                  onChange={(e) => {
+                    setHasManualSyncToggle(true);
+                    setSyncToDocLog(e.target.checked);
+                  }}
+                  className="w-4 h-4 rounded border-slate-300 text-nia-700 focus:ring-nia-500"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-nia-700" />
+                  Also add to Document Log Sheet (DOC LOG SHEET)
+                </span>
+              </label>
+
+              {existingLinkedDoc ? (
+                <Badge variant="emerald" size="sm">
+                  Linked Doc • Updates Existing Record
+                </Badge>
+              ) : syncToDocLog ? (
+                <Badge variant="blue" size="sm">
+                  {detectedAsDocument ? 'Auto-Enabled for Document' : 'Will Log to Doc Sheet'}
+                </Badge>
+              ) : (
+                <span className="text-[11px] text-slate-500">
+                  Not synced to DOC LOG SHEET
+                </span>
+              )}
+            </div>
+
+            {syncToDocLog && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mt-3 pt-3 border-t border-sky-200/70">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Document Flow
+                  </label>
+                  <select
+                    value={docFlowType}
+                    onChange={(e) =>
+                      setDocFlowType(e.target.value as 'Incoming' | 'Outgoing' | 'Internal')
+                    }
+                    className="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800 focus:border-nia-500 focus:ring-1 focus:ring-nia-500"
+                  >
+                    <option value="Incoming">Incoming</option>
+                    <option value="Outgoing">Outgoing</option>
+                    <option value="Internal">Internal</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Transmission
+                  </label>
+                  <select
+                    value={docTransmission}
+                    onChange={(e) => setDocTransmission(e.target.value)}
+                    className="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-medium text-slate-800 focus:border-nia-500 focus:ring-1 focus:ring-nia-500"
+                  >
+                    <option value="DMS / Hand Carried">DMS / Hand Carried</option>
+                    {SHEET2_TRANSMISSIONS.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                    <option value="Courier">Courier</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Ref / Tracking No. (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={docFileDetail}
+                    onChange={(e) => setDocFileDetail(e.target.value)}
+                    placeholder="Auto-generated if blank"
+                    className="w-full text-xs rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-slate-800 focus:border-nia-500 focus:ring-1 focus:ring-nia-500"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Row 3: Target IPCR Goal (Commitment) */}

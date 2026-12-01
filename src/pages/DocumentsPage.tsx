@@ -674,7 +674,14 @@ export const DocumentsPage: React.FC = () => {
                 <tr key={doc.id} className="hover:bg-slate-50/70 transition-colors">
                   {/* Description & File Detail */}
                   <td className="table-td max-w-xs">
-                    <div className="font-semibold text-xs text-slate-900">{doc.documentType}</div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-xs text-slate-900">{doc.documentType}</span>
+                      {doc.sourceSheet === 'DAILY_WORK_SYNC' && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                          From Daily Work
+                        </span>
+                      )}
+                    </div>
                     <div className="text-[11px] text-slate-600 line-clamp-2 mt-0.5">{doc.description}</div>
                     <div className="font-mono text-[10px] text-slate-400 mt-1">Ref: {doc.fileDetail}</div>
                   </td>

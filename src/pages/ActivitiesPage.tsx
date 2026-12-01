@@ -69,6 +69,7 @@ const BASE_CATEGORIES = [
 export const ActivitiesPage: React.FC = () => {
   const {
     activities,
+    documents,
     commitments,
     addActivity,
     updateActivity,
@@ -1445,6 +1446,16 @@ export const ActivitiesPage: React.FC = () => {
                               <span className="inline-block px-1.5 py-0.5 rounded text-[10px] text-slate-600 bg-slate-50 border border-slate-200">
                                 {act.category}
                               </span>
+
+                              {act.linkedDocumentId &&
+                                documents.some((d) => d.id === act.linkedDocumentId && !d.isDeleted) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-800 border border-sky-200"
+                                    title="Automatically synced to Document Monitoring (DOC LOG SHEET)"
+                                  >
+                                    📄 Doc Log
+                                  </span>
+                                )}
 
                               {act.calendarYear && (
                                 <span className="text-[10px] font-mono text-slate-400">

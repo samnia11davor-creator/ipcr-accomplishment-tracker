@@ -184,6 +184,7 @@ export interface DailyActivity extends BaseEntity {
   sourceSheet?: string;
   supportingDocumentCount?: number;
   attachments?: TaskAttachment[];  // Photos, PDFs, Word, Excel files
+  linkedDocumentId?: string;       // Auto-synced DocumentRecord ID in Document Monitoring ledger
 
   // Field Work, Seminar, Workshop & Travel specific properties (SM7 POW, CF2M9 Coordination & Seminars)
   travelType?: 'field_work' | 'seminar' | 'workshop' | 'meeting' | 'other_travel';
@@ -235,6 +236,7 @@ export interface DocumentRecord extends BaseEntity {
   documentLink?: string;
   isHistorical: boolean;
   sourceSheet?: string;
+  sourceActivityId?: string;       // Originating DailyActivity ID if auto-logged from Daily Work
   attachments?: TaskAttachment[];
 }
 
