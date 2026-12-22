@@ -37,10 +37,11 @@ export function parseNiaBiometricsText(rawText: string): DailyDtrSummary[] {
 
   const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const punches: BiometricPunch[] = [];
+  const seenPunchKeys = new Set<string>();
 
   // Regex matches dates like:
   // 11/17/2026 06:20:30 PM
-  // 11/17/2026 08:28:17 AM
+  // 11/17/2026 08:28:17AM
   // 2026-11-17 08:28:17
   const dateTimeRegex = /(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}|\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)/i;
 
@@ -59,7 +60,8 @@ export function parseNiaBiometricsText(rawText: string): DailyDtrSummary[] {
     if (!match) return;
 
     const rawDatePart = match[1];
-    const rawTimePart = match[2];
+    // Ensure clean space before AM/PM if OCR omitted it (e.g., 08:28:17AM -> 08:28:17 AM)
+    const rawTimePart = match[2].replace(/(\d)(AM|PM)$/i, '$1 $2').toUpperCase().trim();
     const rawDateTime = `${rawDatePart} ${rawTimePart}`;
 
     // Normalize date to YYYY-MM-DD
@@ -82,6 +84,11 @@ export function parseNiaBiometricsText(rawText: string): DailyDtrSummary[] {
     if (/bio\s*1/i.test(line)) machineName = 'Bio1';
     else if (/bio\s*2/i.test(line)) machineName = 'Bio2';
     else if (/web/i.test(line)) machineName = 'Web';
+
+    // Deduplicate identical punches across overlapping pastes or screenshots
+    const dedupKey = `${normalizedDate}|${rawTimePart}|${machineName}`;
+    if (seenPunchKeys.has(dedupKey)) return;
+    seenPunchKeys.add(dedupKey);
 
     // Detect Employee ID: e.g. 176959
     const empIdMatch = line.match(/\b(176\d{3}|\d{6})\b/);
